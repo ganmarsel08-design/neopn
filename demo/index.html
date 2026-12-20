@@ -1281,19 +1281,25 @@ main button:not([class]):hover{background:var(--pri2)}
 </main>
 <div hidden id="carry-error" class="noprint" role="alert"></div><button id="roll-next" type="button" class="noprint" hidden>Новый день · Открыть сегодняшний лист</button>
 <script>
-/* ДЕМО NeoPN: отдельное хранилище. Ключи рабочей NeoPN (neopn.*) из демо недоступны. */
+/* Отдельное хранилище «neopn-demo:»: ключи рабочей NeoPN (neopn.*) отсюда недоступны. */
 (function(){
- var P='neopn-demo:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem,ls=null;
+ var P='neopn-demo:',S=Storage.prototype,g=S.getItem,s=S.setItem,r=S.removeItem,ls=null,mine=new WeakSet();
  try{ls=window.localStorage}catch(e){}
  function k(t,x){return t===ls?P+String(x):x}
  S.getItem=function(x){return g.call(this,k(this,x))};
  S.setItem=function(x,v){return s.call(this,k(this,x),v)};
  S.removeItem=function(x){return r.call(this,k(this,x))};
  S.clear=function(){if(this!==ls)return;for(var i=this.length-1;i>=0;i--){var x=S.key.call(this,i);if(x&&x.indexOf(P)===0)r.call(this,x)}};
- window.addEventListener('storage',function(e){e.stopImmediatePropagation()},true);
- var off=function(){throw new Error('В демо подключение устройств отключено')};
+ window.addEventListener('storage',function(e){
+  if(mine.has(e))return;
+  e.stopImmediatePropagation();
+  if(e.storageArea!==ls||!e.key||e.key.indexOf(P)!==0)return;
+  var x=new StorageEvent('storage',{key:e.key.slice(P.length),oldValue:e.oldValue,newValue:e.newValue,url:e.url,storageArea:e.storageArea});
+  mine.add(x);window.dispatchEvent(x);
+ },true);
+ var off=function(){throw new Error('Подключение устройств здесь отключено')};
  window.RTCPeerConnection=off;window.WebSocket=off;
- window.NEOPN_DEMO=true;
+ window.NEOPN_STORE=P;
 })();
 </script>
 <script>
