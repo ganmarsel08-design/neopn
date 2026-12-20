@@ -1298,6 +1298,8 @@ main button:not([class]):hover{background:var(--pri2)}
   mine.add(x);window.dispatchEvent(x);
  },true);
  window.NEOPN_STORE=P;
+ /* Только чтение записей рабочей NeoPN (для копирования карт по просьбе врача); записи туда нет. */
+ window.NEOPN_RAW=Object.freeze({get:function(x){return ls?g.call(ls,String(x)):null}});
 })();
 </script>
 <script>
@@ -9054,6 +9056,44 @@ dyReady=true;if($('view-diary')&&!$('view-diary').hidden)diaryOpen();
  var side=document.querySelector('#side>.brand'),top=document.querySelector('#topbar .tt');
  if(side)side.appendChild(el());
  if(top){var t=el();t.textContent='С Дневниками';top.appendChild(t)}
+})();
+</script>
+<div id="dn-copy" class="noprint" hidden><p id="dn-copy-t"></p>
+ <div><button type="button" id="dn-copy-go">Скопировать</button> <button type="button" id="dn-copy-no">Не нужно</button></div></div>
+<style>
+#dn-copy{margin:0 0 14px;padding:12px 14px;border:1px solid #9fd3c9;background:#f0faf7;border-radius:14px;font:14px/1.4 Inter,Arial,sans-serif;color:#0d3b37}
+#dn-copy p{margin:0 0 8px}#dn-copy button{border:1px solid #0d5f58;background:#fff;color:#0d5f58;border-radius:10px;padding:6px 14px;font:600 14px Inter,Arial,sans-serif;cursor:pointer}
+#dn-copy #dn-copy-go{background:#0d5f58;color:#fff}
+</style>
+<script>
+(function(){
+ var R=window.NEOPN_RAW,box=document.getElementById('dn-copy');if(!R||!box||typeof bedIds==='undefined')return;
+ var K=function(b){return ['neopn.bed.'+b,'neopn.days.'+b,'neopn.hist.'+b]};
+ function ok(v){if(v===null)return true;try{var x=JSON.parse(v);return !!x&&typeof x==='object'}catch(e){return false}}
+ var src=bedIds.filter(function(b){return K(b).some(function(k){return R.get(k)!==null})});
+ var mine=bedIds.filter(function(b){return bedBundle(b).some(Boolean)});
+ var asked=null;try{asked=localStorage.getItem('dn.copyAsked')}catch(e){}
+ var manual=new URLSearchParams(location.search).has('perenos');
+ if(!src.length){if(manual){box.hidden=false;document.getElementById('dn-copy-t').textContent='В рабочей NeoPN на этом устройстве карт нет.';document.getElementById('dn-copy-go').hidden=true;document.getElementById('dn-copy-no').textContent='Закрыть'}else return}
+ else if(!manual&&(asked||mine.length))return;
+ var free=src.filter(function(b){return mine.indexOf(b)<0}),busy=src.filter(function(b){return mine.indexOf(b)>=0});
+ var t=document.getElementById('dn-copy-t');
+ if(src.length)t.textContent='В рабочей NeoPN на этом устройстве есть карты: '+(src.length>1?'койки ':'койка ')+src.join(', ')+'. Скопировать их сюда, чтобы вести Дневники? Рабочая NeoPN не изменится.'+(busy.length>1?' Койки '+busy.join(', ')+' здесь уже заняты — они не копируются.':busy.length?' Койка '+busy[0]+' здесь уже занята — она не копируется.':'');
+ if(src.length&&!free.length)document.getElementById('dn-copy-go').hidden=true;
+ var top=document.getElementById('topbar');(top&&top.parentNode?top.parentNode.insertBefore(box,top.nextSibling):document.body.prepend(box));box.hidden=false;
+ function done(){try{localStorage.setItem('dn.copyAsked','1')}catch(e){}box.hidden=true;if(manual)history.replaceState(null,'',location.pathname)}
+ document.getElementById('dn-copy-no').onclick=done;
+ document.getElementById('dn-copy-go').onclick=function(){
+  try{
+   if(typeof bedCur!=='undefined'&&bedCur){clearTimeout(bedT);bedSave()}
+   var now=bedIds.filter(function(b){return bedBundle(b).some(Boolean)}),map={},n=0;
+   free.forEach(function(b){if(now.indexOf(b)>=0)return;var parts=K(b).map(function(k){return R.get(k)});if(!parts.every(ok))throw Error('койка '+b+': данные не читаются');map[b]=parts;n++});
+   if(!n)throw Error('свободных коек для копии нет');
+   replaceBundles(map);
+   for(var b in map)if(JSON.stringify(bedBundle(b))!==JSON.stringify(map[b]))throw Error('проверка копии не прошла');
+   done();alert('Скопировано коек: '+n+'. Страница обновится.');location.reload();
+  }catch(e){t.textContent='Не удалось скопировать: '+e.message+'. Рабочая NeoPN не изменена.'}
+ };
 })();
 </script>
 </body></html>
