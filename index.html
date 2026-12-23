@@ -838,14 +838,14 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
  #side .cot[aria-pressed=false] :is(.neo-doctor,.neo-chart){display:none}
  #side .cot svg{height:auto;max-height:clamp(94px,calc(100vh - 680px),154px)}
 }
-@media screen and (min-width:980px) and (max-height:805px){
+@media screen and (min-width:980px) and (max-height:880px){
  #side{padding-block:12px 5px;gap:6px}
  #side .ward-hall{margin:5px 0 3px}
  #side nav button{padding-block:7px}
  #side .side-note{padding:5px 0 0}
  #side .cot svg{max-height:clamp(96px,calc(100vh - 608px),145px)}
 }
-@media screen and (min-width:980px) and (max-height:700px){
+@media screen and (min-width:980px) and (max-height:780px){
  #side{padding-block:8px 3px;gap:4px}
  #side .ward-row button{height:31px}
  #side .ward-hall{margin:3px 0 2px}
@@ -910,6 +910,10 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
  #side{isolation:isolate;overflow-x:hidden}
  #side .cot{position:relative;overflow:visible}
  #side .cot svg{position:relative}
+ /* Картинка занимает оставшееся место: койки и подписи видны без прокрутки и на невысоком экране. */
+ #side .cot{flex:0 1 154px;min-height:68px;width:100%}
+ #side .cot svg{width:100%;height:100%;max-height:none}
+ @media (max-height:700px){#side .brand>b{display:none}} /* низкий экран: место — койкам и рисунку */
  .cot .sky{display:block;position:absolute;inset:-64px -26px -26px;z-index:-1;pointer-events:none;
   -webkit-mask:linear-gradient(transparent,#000 34%,#000 74%,transparent);mask:linear-gradient(transparent,#000 34%,#000 74%,transparent);
   background:radial-gradient(74% 40% at 50% 70%,rgb(var(--sky-glow)/.78),transparent),linear-gradient(180deg,transparent,var(--sky-mid) 40%)}
@@ -934,6 +938,17 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
  #side .ward-row button.filled{background:linear-gradient(180deg,#34607a,#28506a);border-color:#3b6a85}
  #side .ward-row button[aria-pressed=true]{background:linear-gradient(180deg,#8df3e2,#57d3c1);border-color:#8df3e2;box-shadow:0 0 0 3px #67ddcc2e,0 4px 16px #67ddcc4d}
  #side .ward-row button:hover{transform:translateY(-1px)}
+ /* Полоска поддержки: на светлом фоне цвета темнее */
+ #side{--ivl:#ff8d7d;--cpap:#7cc6ff}
+ #side .ward-row button[aria-pressed=true]{--ivl:#c2321f;--cpap:#155fb0}
+ #side .ward-row button:is([data-resp=ivl],[data-resp=cpap]):before{content:"";position:absolute;bottom:3px;left:5px;right:5px;height:3px;border-radius:2px;background:var(--ivl)}
+ #side .ward-row button[data-resp=cpap]:before{left:33%;right:33%;background:var(--cpap)}
+ #ward-resp:empty{display:none}
+ #ward-resp span{margin-right:14px}
+ #ward-resp span:before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle;background:var(--ivl)}
+ #ward-resp .rv-cpap:before{width:8px;background:var(--cpap)}
+ body.np-schedule #side{--ivl:#d1402c;--cpap:#2a7fd0}
+ body.np-schedule #side .ward-row button[aria-pressed=true]{--ivl:#ffc3b8;--cpap:#bfe2ff}
  #side .np-logo .logo{background:linear-gradient(145deg,#94f3e0,#3fc4b2)}
 
  /* Карточки */
@@ -1144,7 +1159,7 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
 <aside id="side" class="noprint"><div class="brand"><b>Жамбылский областной перинатальный центр</b></div>
 <div><div class="ward-label"><b>Койки ОРИТН</b><span id="ward-count"></span></div>
 <div id="ward-calendar" class="round-date" aria-label="Дата смены"></div><div id="ward-beds" role="group" aria-label="Выбор койки"></div>
-<div class="ward-key"><b></b> Есть записи &nbsp; <i></i> Прошлые дни</div></div>
+<div class="ward-key"><b></b> Есть записи &nbsp; <i></i> Прошлые дни<div id="ward-resp"></div></div></div>
 <nav aria-label="Разделы"><button id="tab-calc" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5.5L5.6 17a2.4 2.4 0 0 0 2.1 3.5h8.6a2.4 2.4 0 0 0 2.1-3.5L14 8.5V3"/><path d="M7.5 14h9"/></svg>Карта ребёнка</button><button id="tab-prn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14.5h10v6H7z"/></svg>Проверка и печать</button><button id="tab-mon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>Мониторинг</button><button id="tab-shift"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M8.5 9v11M3.5 14.5h17"/></svg>Сводка смены</button>
 <button id="tab-naz" hidden>Назначения</button><button id="tab-ino" hidden>Инотропная поддержка</button><button id="tab-drugs" hidden>Справочник препаратов</button><button id="tab-abx" hidden>Антибиотики</button><button id="tab-s3" hidden>Лёгкие, ОАП, флуконазол</button><button id="tab-ely" hidden>Электролиты и растворы</button><button id="tab-s5" hidden>Витамины, фуросемид и прочее</button>
 </nav>
@@ -6560,13 +6575,26 @@ function deskKos(){
   (s.hem?'<b class="np-warning">Возможен гемолиз</b>':'')+
   '<div class="np-line">'+['ph','na','k'].filter(k=>Number.isFinite(s.vals[k])).map(k=>'<span>'+kosLabels[k]+' <b>'+esc(String(s.vals[k]).replace('.',','))+'</b>'+(k==='ph'?'':' ммоль/л')+'</span>').join('')+'</div>':'<small>За смену нет проб</small>';
 }
-// Ребёнок на рисунке — на той же поддержке, что открытый: по последней записи дневника или по отметке «ИВЛ».
+// Дыхательная поддержка ребёнка на день: последняя запись дневника за эту или прошлую смену либо отметка «ИВЛ» в карте.
+function bedSupport(b,x,day){
+ const from=x?.lines?.ivl,own=/^\d{4}-\d\d-\d\d$/.test(from||'')&&from<=day&&x.day>=addDate(day,-1)?from:'';
+ const s=neoLook.support(x&&typeof diaryResp==='function'?diaryResp(b,{day,f:x.f}):null,own);
+ s.text=s.from?'ИВЛ с '+dayDm(s.from):s.kind?NeoDiary.MODE_SHORT[s.mode]+' · запись '+dayDm(s.at.slice(0,10))+' '+NeoDiary.hm(s.at):'';
+ return s;
+}
+// Полоска на номере койки: ИВЛ (и ВЧО) — во всю ширину, CPAP — короткая. Под койками — сколько таких детей.
+function bedMark(btn,s){btn.dataset.resp={ivl:'ivl',hfo:'ivl',cpap:'cpap'}[s?.kind]||''}
+function bedMarks(){
+ $('ward-resp').innerHTML=[['ivl','ИВЛ'],['cpap','CPAP']].map(([k,t])=>{const c=document.querySelectorAll('[data-cot][data-resp='+k+']').length;return c?'<span class="rv-'+k+'">'+t+' '+c+'</span>':''}).join('');
+}
+const openRecord=()=>bedCur?{day:bedView||today(),f:{card:$('card').value},lines}:null;
+// Ребёнок на рисунке — на той же поддержке, что открытый.
 function cotSupport(){
- const cot=document.querySelector('#side .cot'),day=bedView||today(),from=lines.ivl;
- const e=bedCur&&typeof diaryResp==='function'?diaryResp(bedCur,{day,f:{card:$('card').value}}):null;
- const s=bedCur?neoLook.support(e,/^\d{4}-\d\d-\d\d$/.test(from||'')&&from<=day?from:''):{kind:''};
+ const cot=document.querySelector('#side .cot'),x=openRecord(),s=x?bedSupport(bedCur,x,x.day):{kind:'',text:''};
  cot.dataset.resp=s.kind;
- cot.title=(s.from?'ИВЛ с '+dayDm(s.from)+' · ':s.kind?NeoDiary.MODE_SHORT[s.mode]+' · запись '+dayDm(s.at.slice(0,10))+' '+NeoDiary.hm(s.at)+' · ':'')+(cot.getAttribute('aria-pressed')==='true'?'Скрыть врача':'Показать врача');
+ cot.title=(s.text?s.text+' · ':'')+(cot.getAttribute('aria-pressed')==='true'?'Скрыть врача':'Показать врача');
+ const btn=x&&x.day===(calendarDay||today())&&document.querySelector('[data-cot="'+bedCur+'"]');
+ if(btn&&btn.classList.contains('filled')){bedMark(btn,s);bedMarks()}
 }
 function deskUpdate(){
  if(deskWide.matches)cotSupport();
@@ -8120,7 +8148,7 @@ function wardInit(){
  wardBeds();
 }
 function wardBeds(){
- const cards=[];
+ const cards=[],day=calendarDay||today();
  let count=0;
  for(const btn of document.querySelectorAll('[data-cot]')){
   const b=btn.dataset.cot,x=calRecord(b),has=!!x?.f,old=has&&x.day!==(calendarDay||today());
@@ -8128,10 +8156,11 @@ function wardBeds(){
   btn.disabled=!!calendarDay&&!has;btn.draggable=has&&!calendarDay;if(has)count++;
   btn.classList.toggle('filled',has);btn.classList.toggle('earlier',old);
   btn.setAttribute('aria-pressed',String(b===bedCur));
-  btn.title='Койка '+b+' · '+(has?'данные за '+dayDm(String(x.day||'')):'нет сохранённых данных');
+  const s=has?bedSupport(b,b===bedCur&&(bedView||today())===day?openRecord():x,day):null;bedMark(btn,s);
+  btn.title='Койка '+b+' · '+(has?'данные за '+dayDm(String(x.day||'')):'нет сохранённых данных')+(s?.text?' · '+s.text:'');
   btn.setAttribute('aria-label',btn.title);
  }
- $('ward-count').textContent=count+' / 22';
+ $('ward-count').textContent=count+' / 22';bedMarks();
  mobileCards(cards);
 }
 function wardClose(){
