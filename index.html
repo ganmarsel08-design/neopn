@@ -444,7 +444,7 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
  #msgs .msg{padding:5px 10px;margin:3px 0;border:0;border-radius:4px;line-height:1.4;font-size:13px}
  #msgs .msg.note,#msgs .msg.warn{background:#f2f6f9;color:#405967}
  #msgs .msg.blk,#msgs .msg.err{border-left:3px solid #bd7c3c;background:#fff6ea;color:#703d15}
- #msgs .msg[data-pnw=weight]{border-left:3px solid #bd7c3c;background:#fff6ea;color:#703d15}
+ #msgs .msg:is([data-pnw=weight],[data-pnw=feed]){border-left:3px solid #bd7c3c;background:#fff6ea;color:#703d15}
  #msgs .pn-sum{margin:5px 0;padding:6px 10px;font-size:13px}
  #msgs .calc-notes summary,#msgs .pn-more summary{cursor:pointer;color:var(--pri);padding:3px 0;font-size:13px}
  #ward-alert{background:transparent;color:#775126;padding:2px 0 6px;text-align:right;width:auto;margin:0 0 3px auto;font-weight:500;font-size:12px}
@@ -526,6 +526,7 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
 #gas-pn{color:#135767;font-weight:600;padding:8px 0}
 #gas-msg{font-weight:600}
 #fh .outside{opacity:.55}
+ #fh .ff{display:none}
  #fh .fe{display:inline-flex;gap:3px;margin-left:12px;padding:3px;border-radius:9px;background:#e3ecee;vertical-align:middle}
  #fh .fe button{margin:0;padding:4px 12px;border:0;border-radius:7px;background:none;box-shadow:none;color:#40596a;font-size:13px;font-weight:600}
  #fh .fe button[aria-pressed=true]{background:var(--pri);color:#fff}
@@ -585,6 +586,7 @@ label:has(>#weight-from:not([hidden]))>#weight{border-color:#d9a45c;background:#
  #inputs #g1 #fh .g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
  #fh .fe{display:flex;margin:8px 0 4px}
  #fh .fe button{flex:1;min-height:38px;font-size:14px}
+ #fh .ff:not([hidden]){display:block;width:100%;min-height:38px;margin-top:6px;border:1px solid #b9d5d0;border-radius:8px;background:#fff;box-shadow:none;color:var(--pri);font-family:inherit;font-size:14px;font-weight:600}
  #inputs #steps input::placeholder{font-size:13px}
  #span-card #span-info{font-size:13px}
  #inputs #g1{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -2021,6 +2023,8 @@ function pnWarnings(o, r, ctx = {}) {
   const tiny = orders.filter((x) => x.kind === 'bolus' && x.route === 'iv' && x.perDoseMl > 0 && x.perDoseMl < PN_MIN_DRAW_ML - 1e-9);
   if (tiny.length) out.push({ key: 'tiny', print: 'Есть объёмы меньше 0,1 мл.', text: `Набрать меньше ${pnF(PN_MIN_DRAW_ML)} мл: ${tiny.map((x) => x.name + ' ' + pnF(x.perDoseMl, 2) + ' мл').join(', ')}. Точно отмерить трудно. Дополнительное разведение решает врач.` });
   const odd = pnWeightOdd(fl(o && (o.weightG ?? o.weight)), bw, fl(o && o.dol), ctx.prevWeight);
+  const step = pnFeedStep(r && r.entMl, ctx.prevFeedMl, r && r.kg);
+  if (step) out.unshift({ key: 'feed', print: step, text: step });
   if (odd) out.unshift({ key: 'weight', print: odd, text: odd + ' Все дозы считаются от этой массы.' });
   return out;
 }
@@ -2032,6 +2036,13 @@ function pnWeightOdd(w, bw, dol, prev) {
   if (prev && prev.g > 0) { const lim = 0.15 + 0.05 * Math.max(1, prev.gap || 1); return Math.abs(w / prev.g - 1) > lim ? `Проверьте массу: сегодня ${g(w)}, ${prev.label} была ${g(prev.g)}.` : ''; }
   if (bw > 0 && (w < 0.7 * bw || w > 1.2 * bw * 1.03 ** (Math.max(1, dol || 1) - 1))) return `Проверьте массу: сегодня ${g(w)}, при рождении ${g(bw)}.`;
   return '';
+}
+// Резкая прибавка энтерального объёма за сутки: ловит лишнюю цифру. Порог подтвердил врач 24.12.2026. Сравниваются только два полных листа подряд.
+const PN_FEED_STEP_ML_KG = 30;
+function pnFeedStep(ml, prevMl, kg) {
+  if (!(ml > 0) || !(prevMl > 0) || !(kg > 0)) return '';
+  const step = (ml - prevMl) / kg;
+  return step > PN_FEED_STEP_ML_KG + 1e-9 ? `Проверьте кормление: вчера ${pnF(prevMl)} мл, сегодня ${pnF(ml)} мл, прибавка ${pnF(step, 0)} мл/кг.` : '';
 }
 // Строка предупреждений листа назначений: прежние предупреждения + новые (ни одно не отбрасывается и не сокращается).
 function pnPrintWarnings(o, r, ctx) { return [...((r && r.printWarnings) || []), ...pnWarnings(o, r, ctx).map((w) => w.print || w.text)]; }
@@ -6366,7 +6377,7 @@ const neoLook=(()=>{
  // Размер ребёнка по массе: длина тела растёт как кубический корень из массы; 3500 г — во весь рисунок. Массы нет — обычный.
  const size=g=>g>=300&&g<=8000?+Math.min(1,Math.max(.5,Math.cbrt(g/3500))).toFixed(3):1;
  // Режим из дневника → что нарисовать. Нет данных или дышит сам — рисунок прежний.
- const RESP={o2:'o2',hfnc:'o2',cpap:'cpap',bipap:'cpap',nippv:'cpap',simv:'ivl',acv:'ivl',vg:'ivl',hfo:'hfo'};
+ const RESP={o2:'o2',hfnc:'o2',cpap:'cpap',bipap:'cpap',nippv:'cpap',ivl:'ivl',simv:'ivl',acv:'ivl',vg:'ivl',hfo:'hfo'};
  // Запись дневника и дата начала ИВЛ из карты: верим более поздней; в один день — записи, у неё есть время.
  function support(entry,ivl){
   if(ivl&&!(entry&&entry.mode&&entry.at.slice(0,10)>=ivl))return {kind:'ivl',from:ivl};
@@ -6656,7 +6667,7 @@ function deskUpdate(){
 }
 function deskSchedule(list,flows,notice,food,mass,info){
  const feed=[...document.querySelectorAll('[data-fh]')].filter(el=>el.value.trim()).map(el=>[el.closest('label').textContent.trim(),el.value]);
- const origin=$('admit').value||'00:00';
+ const origin=$('admit').value||'09:00'; // смена идёт с 09:00, у поступившего — с часа поступления
  const byTime=(a,b)=>Number(a<origin)-Number(b<origin)||a.localeCompare(b);
  const first=x=>ordSchedule(x).sort(byTime)[0];
  list=list.slice().sort((a,b)=>first(a)&&first(b)?byTime(first(a),first(b)):Number(!first(a))-Number(!first(b)));
@@ -7153,7 +7164,7 @@ function render(){
  if(r.errors){['s_tot','s_ent','s_iv','s_glu','s_glu2'].forEach(i=>$(i).textContent='');STEPS.forEach(([id])=>{$('a_'+id).textContent='';$('u_'+id).textContent=''});m.innerHTML=r.missing?'<div class="msg note">Введите массу сегодня, день жизни и ФПЖ.</div>':`<div class="msg err"><b>Данные не приняты — расчёта нет:</b><ul>${r.errors.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`;calcSheet.innerHTML='';phSum(r);monRender();return}
  steps(o,r);
  let h=ordLast.blockers.concat(roundBlocks()).map(s=>`<div class="msg blk" data-ordb><b>Блок:</b> ${esc(s)}</div>`).join('');if(r.error)h+=`<div class="msg err"><b>${esc(r.error)}</b></div>`;
- const px=r.error?[]:pnWarnings(o,r,{inoGir:inoGirCtx,orders:ordLast.list,prevWeight:prevWeight()});
+ const px=r.error?[]:pnWarnings(o,r,{inoGir:inoGirCtx,orders:ordLast.list,prevWeight:prevWeight(),prevFeedMl:prevFeed(o)});
  h+=r.blocks.map(s=>`<div class="msg blk"><b>Блок:</b> ${esc(s)}</div>`).join('')+r.warn.map(s=>`<div class="msg ${/^Растворы не помещаются/.test(s)?'err':'warn'}">${esc(s)}</div>`).join('')+px.map(x=>`<div class="msg warn" data-pnw="${x.key}"><b>Предупреждение:</b> ${esc(x.text)}</div>`).join('')+r.notes.filter(s=>!(r.noIv&&s===r.notes[0])).map(s=>`<div class="msg note">${esc(s)}</div>`).join('');
  if(r.noIv)h=`<div class="msg note" data-noiv><b>${esc(r.notes[0])}</b></div>`+h;
  let more='';if(!r.error)more+='<div class="msg dev"><b>Сверка с КП РК №185 (парентерально, в пересчёте на сутки)</b>'+statTxt(r.hints.fluid,'Жидкость','мл/кг')+statTxt(r.hints.protein,'Белок парентерально','г/кг')+statTxt(r.hints.fat,'Жиры парентерально','г/кг')+(r.deviations.length?'<div class="hint"><b>Расхождения (схема отделения не менялась):</b></div>'+r.deviations.map(d=>`<div class="hint">• ${esc(d.text)}</div>`).join(''):'')+'</div>';
@@ -7164,7 +7175,7 @@ function render(){
  const pc=printCells(o,r), over=pc.overflow;
  // Убираем только пустую строку липидов. Пищевые жиры и итоги остаются в бланке.
  if(!lipidsOn&&r.ml?.fat===0)for(const key of ['AG10','AI37','AQ37','AS37','AW37','AZ37'])delete pc.cells[key];
- {const fc=window.fhSlots?ordFeedCells(window.fhSlots(),r.entMl):null;if(fc)Object.assign(pc.cells,fc)}{const ic=ordInfCells(r.infusions,ordLast&&ordLast.list);if(ic)Object.assign(pc.cells,ic)}pumpCells(pc.cells,r,r.kg);phSum(r,pc.cells);   // кормления по часам — как введены
+ {const fc=window.fhSlots?ordFeedCells(window.fhSlots(),r.entMl):null;if(fc){Object.assign(pc.cells,fc);const i=window.fhSlots().findIndex(v=>v>0);pc.cells.AL17=pc.cells[['AG','AM','AS'][i>>2]+(18+i%4)]}}{const ic=ordInfCells(r.infusions,ordLast&&ordLast.list);if(ic)Object.assign(pc.cells,ic)}pumpCells(pc.cells,r,r.kg);phSum(r,pc.cells);   // кормления по часам — как введены; «Начать с» — час первого из них
  if(pc.problems.length)$('msgs').insertAdjacentHTML('beforeend',pc.problems.map(t=>`<div class="msg blk"><b>Блок:</b> ${esc(t)}</div>`).join(''));
  if(pc.lost.length)$('msgs').insertAdjacentHTML('beforeend','<div class="msg blk"><b>Блок:</b> назначенное значение слишком мало, чтобы показать его в бланке с достаточной точностью — печать отключена.</div>');
  if(r.incomplete&&r.incomplete.reasons.length)$('msgs').insertAdjacentHTML('beforeend',`<div class="msg warn"><b>Расчёт неполный:</b> ${esc(r.incomplete.reasons.join(', '))}. Клиническая готовность не присваивается.</div>`);
@@ -7172,7 +7183,7 @@ function render(){
  compactNotes();if(noteOpen&&m.querySelector('.calc-notes'))m.querySelector('.calc-notes').open=true;
  sheetReady=printAllowed(r,pc)&&!ordLast.blockers.length&&!roundBlocks().length;
  const okp=sheetReady&&!carryFrom;printOk=okp;wardNutrition(r,pc.cells);$('print').title=okp?'':PRINT_T_BLK;document.body.classList.toggle('noprint-all',!okp);
- calcSheet.innerHTML=`${(()=>{const t=[...(r.printWarnings||[]),...px.filter(x=>x.key!=='refeeding').map(x=>x.print||x.text)].map((w)=>esc(w.replace(/Осмолярность основного раствора:.*$/,'').trim())).filter(Boolean).join(' ')+(r.girConfirmed?` СУГ: целевая ${f(r.girConfirmed.target,2)}, фактическая ${f(r.girConfirmed.actual,2)} мг/кг/мин — расхождение подтверждено врачом.`:'');return t.trim()?`<div class="rp">${t.trim()}</div>`:'';})()}<div class="pw"><div class="pz">${PRINT_GRID_HTML}</div></div><div class="ord-p" id="ord-over" hidden></div><div class="ps">Назначение подтверждает врач: ____________</div>`;
+ calcSheet.innerHTML=`${(()=>{const t=[...(r.printWarnings||[]),...px.filter(x=>x.key!=='refeeding'&&x.key!=='feed').map(x=>x.print||x.text)].map((w)=>esc(w.replace(/Осмолярность основного раствора:.*$/,'').trim())).filter(Boolean).join(' ')+(r.girConfirmed?` СУГ: целевая ${f(r.girConfirmed.target,2)}, фактическая ${f(r.girConfirmed.actual,2)} мг/кг/мин — расхождение подтверждено врачом.`:'');return t.trim()?`<div class="rp">${t.trim()}</div>`:'';})()}<div class="pw"><div class="pz">${PRINT_GRID_HTML}</div></div><div class="ord-p" id="ord-over" hidden></div><div class="ps">Назначение подтверждает врач: ____________</div>`;
  calcSheet.querySelectorAll('[data-c]').forEach(td=>{const v=pc.cells[td.dataset.c];if(v!=null){if(td.classList.contains('rot'))td.innerHTML='<span class="rv">'+esc(v)+'</span>';else td.textContent=v}});
  nmFit(calcSheet);periodGrid(calcSheet,r);ordFillSheet();monRender();fit();
 }
@@ -7863,13 +7874,14 @@ function bedSave(atomic=false){
  const x=bedCollect(),e=bedEmpty(x);
  if(loadedBed?.b===bedCur&&loadedBed.values===bedValues(x))return true;
  if(!bedView&&bedGet(bedCur)?.day>x.day){bedInfo('Новая смена уже открыта в другой вкладке. Сверьте ввод.');return false}
+ const was=daysGet(bedCur),same=sameBaby(was,x,x.day),fixed=same&&was.card&&x.f.card&&was.card!==String(x.f.card).trim();
  try{
   if(atomic===true){
    // Сверка и запись листа одного дня должны сохраняться вместе.
    const archive=daysNext(daysGet(bedCur),x,x.day,e);
    replaceBundles({[bedCur]:[e?null:JSON.stringify(x),Object.keys(archive.days).length?JSON.stringify(archive):null,localStorage.getItem(histKey(bedCur))]});
   }else{if(bedView&&bedGet(bedCur)?.day===bedView&&!e)localStorage.setItem(bedKey(bedCur),JSON.stringify(x));if(!bedView){if(e)localStorage.removeItem(bedKey(bedCur));else localStorage.setItem(bedKey(bedCur),JSON.stringify(x))}daysRec(bedCur,x,x.day,e)}
- }catch(er){$('bedinfo').classList.remove('routine');$('bedinfo').textContent='Этот браузер не даёт сохранять — данные не запомнятся.';return false}histRec(bedCur,x,x.day);histRender();dayOpts();loadedBed={b:bedCur,values:bedValues(x)};return true}
+ }catch(er){$('bedinfo').classList.remove('routine');$('bedinfo').textContent='Этот браузер не даёт сохранять — данные не запомнятся.';return false}histRec(bedCur,x,x.day,same);histRender();dayOpts();loadedBed={b:bedCur,values:bedValues(x)};if(fixed)setTimeout(render,0);return true}
 const bedDays=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
 function bedApply(x,past){const old=!past&&x.day<today(),next=old&&addDate(x.day,1)===today(),short=next&&x.admitTime&&x.admitTime!=='09:00';
  carryFrom=old?x.day:x.carryFrom||'';
@@ -7912,9 +7924,14 @@ const bedQ=()=>{if(bedBusy||!bedCur)return;clearTimeout(bedT);bedT=setTimeout(be
 for(const event of ['input','change'])document.addEventListener(event,e=>{if(!e.target.closest('dialog,.round-date,#mobile-cards'))bedQ()});document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-infx],[data-infp],#addinf'))bedQ()});
 window.addEventListener('pagehide',()=>{if(bedCur){clearTimeout(bedT);bedSave()}});
 // ── Дни койки (13.12.2026, просьба врача): каждый день хранится отдельно, до DAYS_MAX дней. Можно открыть прошлый день, исправить, дополнить или удалить его;
-// правки прошлого дня пишутся только в этот день, сегодняшний ввод и сводка смены не меняются. Новый № карты начинает архив заново (как история массы).
+// правки прошлого дня пишутся только в этот день, сегодняшний ввод и сводка смены не меняются. Другой ребёнок (новый № карты) начинает архив заново (как история массы); исправленный № карты — нет.
 function daysGet(b){if(!b)return null;try{return JSON.parse(localStorage.getItem(daysKey(b))||'null')}catch(e){return null}}
-function daysNext(a,x,day,empty){const card=String((x&&x.f||{}).card||'').trim();if(a&&a.card&&card&&a.card!==card)a=null;a=a||{v:1,card,days:{}};if(card)a.card=card;
+// Исправили № карты: фамилия, дата и масса при рождении те же, что в соседнем листе. Двойня отличается массой при рождении.
+function sameBaby(a,x,day){const id=q=>['name','bd','bw'].map(k=>String(q?.f?.[k]??'').trim().toLowerCase()),me=id(x),k=Object.keys(a?.days||{}).filter(d=>d!==day).sort().pop();
+ return !!k&&me.every(Boolean)&&id(a.days[k]).join('|')===me.join('|')}
+function cardFix(a,card){const old=a.card;for(const set of [a.days,a.nights])for(const q of Object.values(set||{}))if(q?.f&&String(q.f.card??'').trim()===old){q.f.card=card;
+  const pt=c=>[c,q.f.name,q.f.bd].map(v=>String(v??'').trim().toLowerCase()).join('|');for(const o of [...(q.manual||[]),...(q.advanced||[])])if(o?.pt===pt(old)){o.pt=pt(card);if(o.sig?.endsWith('|'+pt(old)))o.sig=o.sig.slice(0,-pt(old).length)+o.pt}}}
+function daysNext(a,x,day,empty){const card=String((x&&x.f||{}).card||'').trim();if(a&&a.card&&card&&a.card!==card){if(sameBaby(a,x,day))cardFix(a,card);else a=null}a=a||{v:1,card,days:{}};if(card)a.card=card;
  if(empty)delete a.days[day];else{keepNightSheet(a,day,x);a.days[day]=x}const ks=Object.keys(a.days).sort();for(const k of ks.slice(0,Math.max(0,ks.length-DAYS_MAX)))delete a.days[k];return a}
 function daysPut(b,a){if(a&&Object.keys(a.days).length)localStorage.setItem(daysKey(b),JSON.stringify(a));else localStorage.removeItem(daysKey(b))}
 function daysRec(b,x,day,empty){daysPut(b,daysNext(daysGet(b),x,day,empty))}
@@ -7937,13 +7954,16 @@ $('daydel').onclick=()=>{const b=bedCur;if(!b)return;const day=bedView||today(),
 const HIST_MIN=3,HIST_MAX=60,histKey=b=>'neopn.hist.'+b;
 function histGet(b){if(!b)return null;try{return JSON.parse(localStorage.getItem(histKey(b))||'null')}catch(e){return null}}
 // Масса, перенесённая с прошлой смены, не записывается как измерение этого дня.
-function histNext(h,x,day){const f=x.f||{},w=x.weightFrom?0:n(f.weight),t=n(f.total),card=String(f.card||'').trim();
- if(h&&h.card&&card&&h.card!==card)h=null;h=h||{v:1,card,days:{}};if(card)h.card=card;if(!(w>0||t>0))return h;
+function histNext(h,x,day,same){const f=x.f||{},w=x.weightFrom?0:n(f.weight),t=n(f.total),card=String(f.card||'').trim();
+ if(h&&h.card&&card&&h.card!==card&&!same)h=null;h=h||{v:1,card,days:{}};if(card)h.card=card;if(!(w>0||t>0))return h;
  h.days[day]={w:w>0?w:null,t:t>0?t:null};const ks=Object.keys(h.days).sort();for(const k of ks.slice(0,Math.max(0,ks.length-HIST_MAX)))delete h.days[k];return h}
 // Масса из последнего сохранённого дня до открытого (не старше недели): для проверки опечатки в массе сегодня.
 function prevWeight(){const h=bedCur?histGet(bedCur):null,day=bedView||today();if(!h?.days||h.card!==$('card').value.trim())return null;
  const k=Object.keys(h.days).filter(d=>d<day&&h.days[d].w>0).sort().pop(),gap=k?bedDays(k,day):0;return k&&gap<=7?{g:h.days[k].w,gap,label:dayDm(k)}:null}
-function histRec(b,x,day){if(!b)return;try{const h=histNext(histGet(b),x,day||today());if(Object.keys(h.days).length)localStorage.setItem(histKey(b),JSON.stringify(h));else localStorage.removeItem(histKey(b))}catch(e){}}
+// Энтерально за вчера: только тот же ребёнок и только полные сутки оба дня, иначе объёмы не сравнить.
+function prevFeed(o){const full=t=>!t||t==='09:00';if(!bedCur||!full(o.admitTime))return null;
+ const y=addDate(bedView||today(),-1),q=ownSheets(daysGet(bedCur),y,{card:$('card').value,name:$('name').value,bd:$('bd').value}).at(-1);return q&&q[0]===y&&full(q[1].admitTime)?numStrict(q[1].f.enteral)??null:null}
+function histRec(b,x,day,same){if(!b)return;try{const h=histNext(histGet(b),x,day||today(),same);if(Object.keys(h.days).length)localStorage.setItem(histKey(b),JSON.stringify(h));else localStorage.removeItem(histKey(b))}catch(e){}}
 function histSvg(pts,ref,unit,dec){const W=320,H=130,L=40,R=10,T=10,B=22,d0=pts[0].d,d1=pts[pts.length-1].d,span=Math.max(1,d1-d0);
  let lo=Math.min(...pts.map(p=>p.v),ref>0?ref:Infinity),hi=Math.max(...pts.map(p=>p.v),ref>0?ref:-Infinity);const pad=(hi-lo)*0.12||Math.max(1,hi*0.05);lo-=pad;hi+=pad;
  const X=d=>L+(d-d0)/span*(W-L-R),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B),fv=v=>(Math.round(v*10**dec)/10**dec).toString().replace('.',','),dm=s=>s.split('-').reverse().slice(0,2).join('.');
@@ -8365,25 +8385,31 @@ $('weight').addEventListener('input',()=>{syncInoW();inoRender()});
 (function(){
   const sc=RULES.scheme,box=document.createElement('div');box.className='fh';box.id='fh';
   const t0=Number(String(sc.feedStart).split(':')[0]);let drafts={};
-  box.innerHTML='<b style="font-size:12px">Кормление по часам, мл</b> <span class="qh" tabindex="0" role="button" aria-label="Подсказка"><span class="qt">Можно суммой: 10+2,0; отменили — 0</span></span><span class="fe" role="group" aria-label="Как часто кормить">'+sc.feedEveryChoices.map(h=>`<button type="button" data-fe="${h}">каждые ${h} ч</button>`).join('')+'</span><div class="g"></div><div class="t" id="fhT"></div>';
+  box.innerHTML='<b style="font-size:12px">Кормление по часам, мл</b> <span class="qh" tabindex="0" role="button" aria-label="Подсказка"><span class="qt">Можно суммой: 10+2,0; отменили — 0. Enter повторит объём в пустых часах</span></span><span class="fe" role="group" aria-label="Как часто кормить">'+sc.feedEveryChoices.map(h=>`<button type="button" data-fe="${h}">каждые ${h} ч</button>`).join('')+'</span><div class="g"></div><div class="t" id="fhT"></div><button type="button" class="ff" hidden>Заполнить пустые часы</button>';
   const ent=$('enteral'),lab=ent.closest('label');lab.parentNode.insertBefore(box,lab.nextSibling);
   const val=v=>String(v||'').split('+').reduce((a,x)=>a+n(x),0),cells=()=>[...box.querySelectorAll('[data-fh]')],typed=()=>cells().some(i=>i.value.trim()!=='');
   const sum=()=>cells().reduce((a,i)=>a+val(i.value),0);
+  // Повтор объёма в пустых часах после введённого: только пустые клетки, ноль (отменённое кормление) не повторяется.
+  const spread=()=>{let v='';return cells().map(e=>{const t=e.value.trim();if(t){if(t.split('+').some(x=>!Number.isFinite(numStrict(x))))v='';else if(val(t)>0)v=t;return null}return v&&!e.disabled?[e,v]:null}).filter(Boolean)};
+  const tail=()=>{box.querySelector('.ff').hidden=!spread().length};
+  const fill=()=>{const a=spread();if(!a.length)return;for(const [e,v] of a)e.value=v;done()};
   const grid=(h,v=[])=>{feedEvery=h;
     box.querySelector('.g').innerHTML=Array.from({length:24/h},(_,i)=>`<label>${String((t0+i*h)%24).padStart(2,'0')}:00<input data-fh="${i}" inputmode="decimal" autocomplete="off"></label>`).join('');
     cells().forEach((e,i)=>e.value=v[i]??'');
-    box.querySelectorAll('[data-fe]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.fe===h)))};
+    box.querySelectorAll('[data-fe]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.fe===h)));tail()};
   // Смена или очистка карты: сетка этой карты, объёмы другого ребёнка не остаются. Выбор «каждые 2 ч» виден сразу.
   window.fhSet=h=>{drafts={};grid(sc.feedEveryChoices.includes(h)?h:sc.feedEveryH);if(feedEvery!==sc.feedEveryH)box.classList.add('on')};
   window.fhSlots=()=>typed()?cells().map(i=>val(i.value)):null;
-  const done=()=>{if(!typed()){$('fhT').textContent='';bedQ();render();return}const q=sum();ent.value=String(Math.round(q*100)/100);ent.dispatchEvent(new Event('input',{bubbles:true}));$('fhT').textContent=($('admit').value?'До 09:00: ':'Всего за сутки: ')+f(q,2)+' мл → в расчёт'};
+  const done=()=>{tail();if(!typed()){$('fhT').textContent='';bedQ();render();return}const q=sum();ent.value=String(Math.round(q*100)/100);ent.dispatchEvent(new Event('input',{bubbles:true}));$('fhT').textContent=($('admit').value?'До 09:00: ':'Всего за сутки: ')+f(q,2)+' мл → в расчёт'};
   // Другая сетка — другие часы и объёмы: набранное не переносится в чужие часы и вернётся, если вернуть прежний выбор. Суточный объём остаётся.
   box.addEventListener('click',e=>{const h=+e.target.dataset.fe;if(!h||h===feedEvery)return;
     drafts[feedEvery]=cells().map(i=>i.value);grid(h,drafts[h]);done();
     if(!typed()){const k=last?.r?.feedSlots?.filter(q=>q.ml>0).length;if(k)$('fhT').textContent='Поровну: '+k+' × '+f(last.r.entMl/k,2)+' мл'}});
+  box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.fh!==undefined){e.preventDefault();fill()}});
+  box.querySelector('.ff').onclick=fill;
   ent.addEventListener('focus',()=>box.classList.add('on'));ent.addEventListener('click',()=>box.classList.add('on'));
   box.addEventListener('input',e=>{if(e.target.dataset.fh!==undefined){e.stopPropagation();done()}});
-  ent.addEventListener('input',e=>{if(e.isTrusted){drafts={};cells().forEach(i=>i.value='')}$('fhT').textContent=''});   // ручной ввод итога сбрасывает сетку
+  ent.addEventListener('input',e=>{if(e.isTrusted){drafts={};cells().forEach(i=>i.value='');tail()}$('fhT').textContent=''});   // ручной ввод итога сбрасывает сетку
   grid(feedEvery);
 })();
 startRounds();
